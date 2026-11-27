@@ -176,16 +176,24 @@ def diary_entries(doc: lh.HtmlElement) -> list[dict]:
             meal_position += 1
             current_meal = normalize_meal(_header_label(row, meal_position))
             continue
-        anchors = row.xpath(".//a[@data-food-entry-id]")
-        if anchors:
-            entries.append(
-                {
-                    "entry_id": anchors[0].get("data-food-entry-id"),
-                    "meal": current_meal,
-                    "name": anchors[0].text_content().strip(),
-                }
-            )
+        entry = _entry_link(row)
+        if entry:
+            entries.append({**entry, "meal": current_meal})
     return entries
+
+
+def _entry_link(row) -> dict | None:
+    anchors = row.xpath(".//a[@data-food-entry-id]")
+    if anchors:
+        entry_id = anchors[0].get("data-food-entry-id")
+    else:
+        # Quick Add rows have no edit link, only /food/quick_add/<entry id>;
+        # /food/remove takes that same id.
+        anchors = row.xpath(".//a[starts-with(@href, '/food/quick_add/')]")
+        if not anchors:
+            return None
+        entry_id = anchors[0].get("href").rsplit("/", 1)[-1]
+    return {"entry_id": entry_id, "name": anchors[0].text_content().strip()}
 
 
 def delete_food(

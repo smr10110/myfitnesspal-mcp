@@ -16,7 +16,9 @@ from . import (
     food_search,
     measurements,
     mfp_client,
+    my_foods,
     notes,
+    quick_add,
     refresh,
     sync,
     water,
@@ -415,6 +417,132 @@ async def fitness_modify_food(
     if result.get("needs_choice"):
         return {"ok": True, **result}
     return {"ok": True, **result, **await refresh_after_write(ctx, day)}
+
+
+@mcp.tool(title="List my foods", annotations=READS_MFP)
+async def fitness_list_my_foods(
+    search: str = "", limit: int = 50, ctx: Context = None
+) -> dict:
+    """List the foods you created yourself in MyFitnessPal ("My Foods"),
+    newest first, with their serving and calories/macros per serving.
+
+    search: optional text filter on the food name. These foods also show up
+    in fitness_draft_food, so log them through a draft as usual.
+    """
+
+    def op(store, client):
+        return my_foods.list_my_foods(client, search, limit)
+
+    return await with_session(ctx, op)
+
+
+@mcp.tool(title="Create my food", annotations=ADDS_TO_MFP)
+async def fitness_create_my_food(
+    name: str,
+    calories: float,
+    serving_amount: float = 1.0,
+    serving_unit: str = "serving",
+    brand: str | None = None,
+    protein: float | None = None,
+    carbs: float | None = None,
+    fat: float | None = None,
+    fiber: float | None = None,
+    sugar: float | None = None,
+    sodium: float | None = None,
+    saturated_fat: float | None = None,
+    cholesterol: float | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Create a private food in your MyFitnessPal "My Foods", e.g. from a
+    nutrition label.
+
+    Every value is for ONE serving of serving_amount serving_unit, e.g.
+    serving_amount=15, serving_unit="g" or serving_amount=1,
+    serving_unit="cucharada (15 g)". Grams for macros, mg for sodium and
+    cholesterol. carbs: available carbohydrates without fiber, as Chilean
+    and EU labels print them. The food is created private; MyFitnessPal
+    has no edit, so to fix one create the corrected food and delete the old
+    one with fitness_delete_my_food.
+    """
+    nutrients = {
+        "protein": protein,
+        "carbs": carbs,
+        "fat": fat,
+        "fiber": fiber,
+        "sugar": sugar,
+        "sodium": sodium,
+        "saturated_fat": saturated_fat,
+        "cholesterol": cholesterol,
+    }
+
+    def op(store, client):
+        return my_foods.create_my_food(
+            client,
+            name=name,
+            calories=calories,
+            brand=brand,
+            serving_amount=serving_amount,
+            serving_unit=serving_unit,
+            nutrients=nutrients,
+        )
+
+    return {"ok": True, **await with_session(ctx, op)}
+
+
+@mcp.tool(title="Delete my food", annotations=CHANGES_MFP)
+async def fitness_delete_my_food(food_id: str, ctx: Context = None) -> dict:
+    """Delete one of your own foods by food_id (from fitness_list_my_foods).
+
+    Diary entries already logged with it keep their nutrition. Public foods
+    can't be deleted (MyFitnessPal refuses).
+    """
+
+    def op(store, client):
+        return my_foods.delete_my_food(client, food_id)
+
+    return {"ok": True, **await with_session(ctx, op)}
+
+
+@mcp.tool(title="Quick add calories", annotations=ADDS_TO_MFP)
+async def fitness_quick_add(
+    calories: float,
+    meal: str = food_logging.DEFAULT_MEAL,
+    protein: float | None = None,
+    carbs: float | None = None,
+    fat: float | None = None,
+    description: str | None = None,
+    date: str | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Log raw calories (and optional macros in grams) without a food,
+    like MyFitnessPal's Quick Add: for restaurant meals or anything not in
+    the database.
+
+    description: optional short label shown as "Quick Add - <description>".
+    meal: breakfast|lunch|dinner|snacks or any meal name on the account.
+    date: YYYY-MM-DD (default: today). Leaves no food behind in My Foods.
+    """
+    day = parse_day(date)
+
+    def op(store, client):
+        return quick_add.quick_add(
+            client,
+            day,
+            meal,
+            calories=calories,
+            protein=protein,
+            carbs=carbs,
+            fat=fat,
+            description=description,
+        )
+
+    result = await add_with_session(ctx, op)
+    return {
+        "ok": True,
+        **result,
+        **await refresh_after_write(ctx, day),
+        "day": get_store().day_record(day.isoformat()),
+    }
 
 
 @mcp.tool(title="Complete diary day", annotations=SETS_IN_MFP)

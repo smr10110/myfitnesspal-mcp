@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `fitness_list_my_foods`, `fitness_create_my_food` and
+  `fitness_delete_my_food` manage the foods you created yourself ("My
+  Foods"), e.g. to save a product from its nutrition label. New foods are
+  always private.
+- `fitness_quick_add` logs raw calories and optional macros without a food,
+  like MyFitnessPal's Quick Add. It leaves nothing behind in My Foods.
+- `fitness_delete_food` and `fitness_modify_food` now find Quick Add entries,
+  including ones made in the MyFitnessPal app; before, they were invisible
+  to name matching.
 - `fitness_complete_day` reports whether a diary day is marked complete, or
   marks it complete or reopens it, as the website's "Complete This Entry"
   button does. A bare call only reports.
